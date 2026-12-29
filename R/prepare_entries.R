@@ -200,7 +200,9 @@ public_table <- function(published) {
       id, title, type, place_label, year_start, year_end, date_note,
       lat = lat_shown, lon = lon_shown, precision, summary,
       matches("^source_[0-9]+_(label|url)$")
-    )
+    ) |>
+    # Written as text, so rounding leaves no stray digits such as 51.479730000000004.
+    mutate(lat = as.character(lat), lon = as.character(lon))
 }
 
 # Periods in reading order, with the undated group last.

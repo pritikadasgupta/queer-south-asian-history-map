@@ -82,7 +82,6 @@ Built and tested with R 4.3.3, Quarto 1.11.10, leaflet 2.2.3 and crosstalk 1.2.1
 
 ## To do
 
-- Check the four hand-placed coordinates against a street map. They are marked `placed by hand` in the `coord_source` column: Shakti at London Friend, the Black Lesbian and Gay Centre plaque, Club Kali at The Dome, and the My Beautiful Laundrette plaque.
 - Read each summary against its sources once more.
 
 ## Known gaps
@@ -100,5 +99,6 @@ Built and tested with R 4.3.3, Quarto 1.11.10, leaflet 2.2.3 and crosstalk 1.2.1
 
 - Entry facts come from the sources linked on each entry. Summaries are written fresh and do not copy source text.
 - Map data and tiles: OpenStreetMap contributors, ODbL.
+- Pin locations: Wikipedia, the Historical Marker Database, and by hand against OpenStreetMap at street level.
 - Typeface: Anek Latin by Ek Type, SIL Open Font License. The licence is in `fonts/OFL.txt`.
 - Mapping: Leaflet and the R packages leaflet and crosstalk.
