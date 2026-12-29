@@ -1,0 +1,261 @@
+---
+pagetitle: "Queer South Asian history around the UK: a map demo"
+description-meta: "A working demo of an interactive map for the Queer South Asian Archive. Fourteen entries from the public record, each with its sources."
+author-meta: "Golapri Rose"
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+source("R/prepare_entries.R")
+library(leaflet)
+library(crosstalk)
+
+# Read the spreadsheet, check it, then coarsen locations and build the text.
+entries <- read_entries("data/entries.csv") |>
+  check_entries() |>
+  publish_entries()
+
+# The open data file linked near the foot of the page.
+dir.create("docs", showWarnings = FALSE)
+write_csv(public_table(entries), "docs/entries-public.csv", na = "")
+
+# Each entry is drawn as a dot. Entries shown at neighbourhood or city level
+# also get two more shapes:
+#   ring  the real area on the ground, in metres
+#   halo  a fixed-size mark round the dot, so the entry still reads as
+#         "somewhere near here" when the map is zoomed out and the ring is tiny
+# leaflet filters one shape per key, so the shapes are stacked into one table
+# with a key each ("dot:shakti", "ring:slough"). The filters are built on the
+# stacked table, so one tick moves every shape of an entry.
+fuzzy <- filter(entries, ring_m > 0)
+shapes <- bind_rows(
+  mutate(entries, shape = "dot"),
+  mutate(fuzzy, shape = "halo"),
+  mutate(fuzzy, shape = "ring")
+) |>
+  mutate(key = paste(shape, id, sep = ":"))
+
+shared <- SharedData$new(shapes, key = ~key, group = "entries")
+layer_of <- function(which) {
+  SharedData$new(filter(shapes, shape == which), key = ~key, group = "entries")
+}
+
+ink <- "#2A1A3A"
+```
+
+```{r}
+#| label: type-colours
+# One place for the colours: the swatches in the filter and the list are
+# written from the same table the map uses.
+swatch_rules <- vapply(names(entry_types), function(type) {
+  sprintf(
+    '#filter-type input[value="%1$s"] + span::before, .entry-type[data-type="%1$s"]::before { background: %2$s; }',
+    type, entry_types[[type]]
+  )
+}, character(1))
+tags$style(HTML(paste(swatch_rules, collapse = "\n")))
+```
+
+::: {.masthead}
+# Queer South Asian history around the UK
+
+[A working demo of an interactive map, built for the Queer South Asian Archive. It holds `r nrow(entries)` entries from the public record, and each one names its sources.]{.standfirst}
+
+[An independent demo by Golapri Rose. It is not an official page of the archive or of Bishopsgate Institute.]{.notice}
+:::
+
+:::: {.stage}
+
+::: {.controls}
+## Narrow the map
+
+Tick a box to show only those entries. Untick everything to see them all.
+
+```{r}
+#| label: filters
+filter_checkbox(
+  "filter-type", "Kind of entry", shared,
+  ~ factor(type, levels = names(entry_types))
+)
+filter_checkbox(
+  "filter-period", "When", shared,
+  ~ factor(period, levels = period_order(period))
+)
+```
+
+[Showing `r nrow(entries)` of `r nrow(entries)` entries.]{#entry-count aria-live="polite"}
+:::
+
+::: {.map-frame role="region" aria-label="Map of the entries. The same entries are listed further down the page."}
+```{r}
+#| label: map
+leaflet(
+  width = "100%", height = 620,
+  options = leafletOptions(minZoom = 5, maxZoom = 17)
+) |>
+  # OpenStreetMap's own tiles need no key. styles.css turns them grey.
+  addTiles() |>
+  # Panes fix the stacking order: rings at the bottom, dots on top.
+  addMapPane("rings", zIndex = 410) |>
+  addMapPane("halos", zIndex = 420) |>
+  addMapPane("dots", zIndex = 430) |>
+  addCircles(
+    data = layer_of("ring"),
+    lng = ~lon_shown, lat = ~lat_shown, radius = ~ring_m,
+    color = ink, weight = 1, opacity = 0.75, dashArray = "3 5",
+    fillColor = ~colour, fillOpacity = 0.2,
+    options = pathOptions(pane = "rings", interactive = FALSE)
+  ) |>
+  addCircleMarkers(
+    data = layer_of("halo"),
+    lng = ~lon_shown, lat = ~lat_shown, radius = 14,
+    color = ink, weight = 1, opacity = 0.75, dashArray = "3 5",
+    fillColor = ~colour, fillOpacity = 0.25,
+    options = pathOptions(pane = "halos", interactive = FALSE)
+  ) |>
+  addCircleMarkers(
+    data = layer_of("dot"),
+    lng = ~lon_shown, lat = ~lat_shown, radius = 7,
+    color = ink, weight = 1.5, opacity = 1,
+    dashArray = ~ ifelse(type == "Story wanted", "3 3", "0"),
+    fillColor = ~colour, fillOpacity = 1,
+    popup = ~popup, label = ~title,
+    options = pathOptions(pane = "dots"),
+    popupOptions = popupOptions(maxWidth = 320, minWidth = 240),
+    labelOptions = labelOptions(direction = "top", offset = c(0, -8))
+  ) |>
+  fitBounds(
+    lng1 = min(entries$lon_shown) - 0.4, lat1 = min(entries$lat_shown) - 0.15,
+    lng2 = max(entries$lon_shown) + 0.4, lat2 = max(entries$lat_shown) + 0.15
+  ) |>
+  addEasyButton(easyButton(
+    id = "jump-all",
+    icon = "<span>All entries</span>", title = "Show every entry",
+    onClick = JS(sprintf(
+      "function(btn, map) { map.fitBounds([[%f, %f], [%f, %f]]); }",
+      min(entries$lat_shown) - 0.15, min(entries$lon_shown) - 0.4,
+      max(entries$lat_shown) + 0.15, max(entries$lon_shown) + 0.4
+    ))
+  )) |>
+  addEasyButton(easyButton(
+    id = "jump-london",
+    icon = "<span>London</span>", title = "Zoom to London",
+    onClick = JS("function(btn, map) { map.fitBounds([[51.44, -0.40], [51.58, -0.03]]); }")
+  ))
+```
+:::
+
+::::
+
+::: {.key}
+## How a place is shown
+
+```{=html}
+<ul class="precision-key">
+  <li>
+    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+      <circle cx="32" cy="32" r="7" fill="#C2185B" stroke="#2A1A3A" stroke-width="1.5"/>
+    </svg>
+    <div><strong>Exact place.</strong> A public building or a plaque. The dot sits on it.</div>
+  </li>
+  <li>
+    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+      <circle cx="32" cy="32" r="14" fill="#C2185B" fill-opacity="0.25" stroke="#2A1A3A" stroke-width="1" stroke-dasharray="3 5"/>
+      <circle cx="32" cy="32" r="7" fill="#C2185B" stroke="#2A1A3A" stroke-width="1.5"/>
+    </svg>
+    <div><strong>Neighbourhood.</strong> The dot sits within about 1 km of the place. Zoom in and a dashed ring shows the area.</div>
+  </li>
+  <li>
+    <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+      <circle cx="32" cy="32" r="30" fill="#C2185B" fill-opacity="0.2" stroke="#2A1A3A" stroke-width="1" stroke-dasharray="3 5"/>
+      <circle cx="38" cy="27" r="14" fill="#C2185B" fill-opacity="0.25" stroke="#2A1A3A" stroke-width="1" stroke-dasharray="3 5"/>
+      <circle cx="38" cy="27" r="7" fill="#C2185B" stroke="#2A1A3A" stroke-width="1.5"/>
+    </svg>
+    <div><strong>Town or city.</strong> The dot sits within about 10 km of the place, inside a wider ring.</div>
+  </li>
+</ul>
+```
+
+In a live archive the contributor chooses the level. The rounding happens before this page is built, so a finer location is never published. Every entry in this demo is a public place. Here the levels mark how much the sources say about where something happened.
+:::
+
+::: {.listing}
+## Every entry as a list
+
+The same entries in date order, for screen readers, keyboards and print. The filters above apply here too.
+
+```{r}
+#| label: list
+tags$div(
+  id = "entry-list",
+  lapply(period_order(entries$period), function(period) {
+    rows <- entries[entries$period == period, ]
+    tags$section(
+      class = "period",
+      tags$h3(class = "period-name", period),
+      tags$ol(
+        class = "entries",
+        lapply(seq_len(nrow(rows)), function(i) {
+          tags$li(class = "entry", `data-id` = rows$id[i], entry_body(rows[i, ], heading = tags$h4))
+        })
+      )
+    )
+  })
+)
+```
+:::
+
+:::: {.notes}
+
+::: {.note}
+## How entries get on the map
+
+Entries live in one spreadsheet. Each row has a title, a kind, a place, dates, a precision level, a short summary and up to three sources. A script checks every row. It stops if a row has no source, an unknown kind, or coordinates outside the UK. Then it rounds the locations and builds this page. Adding an entry means adding a row.
+
+[Download the published data as a CSV file](entries-public.csv)
+:::
+
+::: {.note}
+## What this demo leaves out
+
+It holds no personal stories and no private addresses. It has nothing yet from Scotland, Wales or Northern Ireland. Most of its entries are in London, because that is where the published sources are thickest.
+:::
+
+::::
+
+::: {.colophon}
+Made by Golapri Rose in R with leaflet and Quarto. The [code is on GitHub](https://github.com/pritikadasgupta/queer-south-asian-history-map), under the MIT licence. The entry summaries and data are under CC BY 4.0. Map tiles and data by OpenStreetMap contributors. The typeface is Anek Latin by Ek Type.
+:::
+
+```{=html}
+<script>
+// Keeps the list and the count in step with the map filters.
+document.addEventListener("DOMContentLoaded", function () {
+  if (!window.crosstalk) return;
+  var items = document.querySelectorAll("#entry-list [data-id]");
+  var groups = document.querySelectorAll("#entry-list section");
+  var count = document.getElementById("entry-count");
+  var filter = new crosstalk.FilterHandle("entries");
+
+  function show(keys) {
+    var shown = 0;
+    items.forEach(function (item) {
+      // Map keys look like "dot:shakti". The list uses the bare id.
+      var visible = !keys || keys.indexOf("dot:" + item.dataset.id) !== -1;
+      item.hidden = !visible;
+      if (visible) shown += 1;
+    });
+    // Hide a decade heading when none of its entries are showing.
+    groups.forEach(function (group) {
+      group.hidden = !group.querySelector("[data-id]:not([hidden])");
+    });
+    count.textContent = "Showing " + shown + " of " + items.length + " entries.";
+  }
+
+  filter.on("change", function (event) { show(event.value); });
+  show(filter.filteredKeys);
+});
+</script>
+```

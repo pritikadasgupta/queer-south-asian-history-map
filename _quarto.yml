@@ -1,0 +1,17 @@
+project:
+  type: default
+  output-dir: docs
+
+lang: en-GB
+
+format:
+  html:
+    theme: none
+    minimal: true
+    css: styles.css
+    embed-resources: true
+
+execute:
+  echo: false
+  warning: false
+  message: false
